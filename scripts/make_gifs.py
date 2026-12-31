@@ -1,50 +1,31 @@
-"""side4 주행 영상으로 README용 비교 GIF를 만든다. (위: 전방 카메라, 아래: 위에서 본 지도, 4배속)
-
-사용법: make_gifs.py <출력 폴더> [씬 이름...]
-"""
-import glob, subprocess, sys
-from pathlib import Path
+"""6대/3대/1대 주행을 나란히 보여주는 GIF. 위는 원본 전방 화면 + 모델 경로, 아래는 위에서 본 지도.
+사용법: make_gifs.py <export 폴더> <출력 폴더> [씬 이름...]"""
+import subprocess, sys
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw
+from figlib import *
 
-ROOT = Path(__file__).resolve().parent.parent
-FONT = "/usr/share/fonts/truetype/nanum/NanumSquareRoundB.ttf"
-W, STEP = 300, 4   # 칸 너비, 몇 프레임마다 한 장 쓸지 (용량 때문에 줄였다)
-CAM, MAP = (1920, 845, 0, 235), (473, 393, 62, 110)   # 잘라낼 영역: 너비, 높이, x, y
-OK, BAD = (22, 130, 60), (190, 40, 40)
-SCENES = {
-    "left": ("ce161092", [("6cam", "6대: 완주", OK), ("3cam", "3대: 좌회전 놓침", BAD), ("1cam", "1대: 좌회전 놓침", BAD)]),
-    "right": ("a174faed", [("6cam", "6대: 완주", OK), ("3cam", "3대: 직진해버림", BAD), ("1cam", "1대: 직진해버림", BAD)]),
-    "stop": ("0b54c8d4", [("6cam", "6대: 완주", OK), ("3cam", "3대: 우회전 놓침", BAD), ("1cam", "1대: 우회전 놓침", BAD)]),
-    "lanechange": ("6250146a", [("6cam", "6대: 완주", OK), ("3cam", "3대: 왼쪽 차선 가서 충돌", BAD), ("1cam", "1대: 왼쪽 차선 가서 충돌", BAD)]),
-}
-
-def frames(path, box):
-    w, h, x, y = box; H = round(h * W / w / 2) * 2
-    raw = subprocess.run(["ffmpeg", "-v", "error", "-threads", "4", "-i", path, "-vf",
-        f"select=not(mod(n\\,{STEP})),crop={w}:{h}:{x}:{y},scale={W}:{H}:flags=area", "-fps_mode", "passthrough",
-        "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
-    return np.frombuffer(raw, np.uint8).reshape(-1, H, W, 3)
-
-out = Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True)
-big, small = ImageFont.truetype(FONT, 18), ImageFont.truetype(FONT, 15)
-for name in sys.argv[2:] or SCENES:
-    clip, runs = SCENES[name]
-    cols = []
-    for run, label, color in runs:
-        g = lambda kind: glob.glob(f"{ROOT}/results/side4_{run}_01/run/rollouts/*{clip}*/*/*{kind}.mp4")[0]
-        cam, top = frames(g("reasoning_overlay"), CAM), frames(g("default"), MAP)
-        n = min(len(cam), len(top))
-        head = Image.new("RGB", (W, 34), color); ImageDraw.Draw(head).text((W / 2, 17), label, font=big, fill="white", anchor="mm")
-        cols.append([np.vstack([np.asarray(head), cam[i], top[i]]) for i in range(n)])
-    n = min(map(len, cols)); H, w = cols[0][0].shape[0], len(cols) * W
-    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-threads", "4", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{H}", "-r", "10",
-        "-i", "-", "-vf", "split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
-        str(out / f"{name}.gif")], stdin=subprocess.PIPE)
-    for i in range(n):
-        im = Image.fromarray(np.hstack([c[i] for c in cols])); d = ImageDraw.Draw(im)
-        for k in range(1, len(cols)): d.line([(k * W, 0), (k * W, H)], fill="white", width=4)
-        d.rectangle([4, 38, 62, 60], fill="black"); d.text((33, 49), f"{i * STEP / 10:.1f}초", font=small, fill="white", anchor="mm")
+root, out = sys.argv[1:3]
+SCENES = {"left_turn": ("ce161092", 7, 18.4), "right_turn": ("a174faed", 4, 15.4), "stop_right_turn": ("0b54c8d4", 6.4, 17.4), "lane_change": ("6250146a", 2.4, 13.4)}
+RUNS, w, g, head, hc, hm = ("6cam", "3cam", "1cam"), 312, 10, 34, 156, 280
+for name in sys.argv[3:] or SCENES:
+    scene, t0, t1 = SCENES[name]; ds = {r: load(root, r, scene) for r in RUNS}
+    W, H = 3 * w + 2 * g, head + hc + 6 + hm; path = f"{out}/{name}.gif"
+    p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-threads", "4", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "10", "-i", "-", "-vf",
+        "split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle", path], stdin=subprocess.PIPE)
+    times = np.arange(t0, t1, .2)
+    for t in list(times) + [times[-1]] * 10:   # 마지막 장면에서 1초 멈춘다
+        im = Image.new("RGB", (W, H), "white"); o = ImageDraw.Draw(im)
+        for i, r in enumerate(RUNS):
+            d, x = ds[r], i * (w + g); f = frame_at(d, t); col = COLOR[r]
+            dot(o, x + 9, head / 2 - 1, col, 6); o.text((x + 22, head / 2 - 1), NAME[r], font=font(18, "SemiBold"), fill=INK, anchor="lm")
+            s, c = ("Off route", BAD) if d["off"] and d["done"] is None and t >= d["off"] else ("Route completed", OK) if d["done"] and t >= d["done"] else ("On route", SUB)
+            o.text((x + w - 2, head / 2 - 1), s, font=font(16, "Medium"), fill=c, anchor="rm")
+            im.paste(camera(d, f, col, w, hc), (x, head))
+            ex, ey, yaw = f["ego"]; past = np.array([q["ego"][:2] for q in d["frames"] if q["t"] <= f["t"]])
+            fwd = np.array([np.cos(yaw), np.sin(yaw)]); m, _ = bev(d, w, hm, np.array([ex, ey]) + fwd * 12, yaw, 52, trails=[(past, col, 3)], plan=f.get("plan"), cars=f["cars"], ego=(ex, ey, yaw, col))
+            im.paste(m, (x, head + hc + 6))
+        o.rectangle([6, head + 6, 58, head + 26], fill=(0, 0, 0)); o.text((32, head + 16), f"{t:.1f} s", font=font(14, "Medium"), fill="white", anchor="mm")
         p.stdin.write(im.tobytes())
     p.stdin.close(); assert p.wait() == 0
-    print(name, n, "장", round((out / f"{name}.gif").stat().st_size / 1e6, 1), "MB")
+    import os; print(name, len(times), "장", round(os.path.getsize(path) / 1e6, 1), "MB", flush=True)

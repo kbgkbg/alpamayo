@@ -1,0 +1,93 @@
+"""README용 그림을 만든다. 사용법: make_figures.py <export 폴더> <카메라 6대 화면 폴더> <출력 폴더>"""
+import sys
+import numpy as np
+from PIL import Image, ImageDraw
+from figlib import *
+
+root, views, out = sys.argv[1:4]
+RUNS = ("6cam", "3cam", "1cam")
+canvas = lambda w, h: (im := Image.new("RGB", (w, h), "white"), ImageDraw.Draw(im))
+
+def configs():
+    cams = [("cross_left_120fov", "Cross left"), ("front_wide_120fov", "Front wide"), ("cross_right_120fov", "Cross right"),
+            ("rear_left_70fov", "Rear left"), ("rear_right_70fov", "Rear right"), ("front_tele_30fov", "Front tele")]
+    use = {"6cam": range(6), "3cam": (0, 1, 2), "1cam": (1,)}; frames = {"6cam": 22, "3cam": 11, "1cam": 5}
+    w, h, g, x0, y0 = 268, 151, 8, 200, 44
+    im, o = canvas(x0 + 6 * (w + g) - g + 24, y0 + 3 * (h + g) + 16)
+    pic = [Image.open(f"{views}/camera_{c}.jpg").convert("RGB").resize((w, h), Image.LANCZOS) for c, _ in cams]
+    for i, (_, n) in enumerate(cams): o.text((x0 + i * (w + g) + w / 2, y0 - 14), n, font=font(19, "Medium"), fill=SUB, anchor="ms")
+    for r, run in enumerate(RUNS):
+        y = y0 + r * (h + g); dot(o, 30, y + h / 2 - 14, COLOR[run], 7)
+        o.text((48, y + h / 2 - 14), NAME[run], font=font(23, "SemiBold"), fill=INK, anchor="lm")
+        o.text((48, y + h / 2 + 15), f"{frames[run]} input frames", font=font(18), fill=SUB, anchor="lm")
+        for i in range(6):
+            x = x0 + i * (w + g)
+            if i in use[run]: im.paste(pic[i], (x, y))
+            else:
+                o.rectangle([x, y, x + w - 1, y + h - 1], fill=(246, 247, 249), outline=LINE)
+                o.text((x + w / 2, y + h / 2), "removed", font=font(17), fill=(160, 166, 175), anchor="mm")
+    im.save(f"{out}/camera_setups.jpg", quality=91)
+
+def timeline():
+    scene, times = "a174faed", (8, 9, 10, 12); w, h, g, x0, y0, cap = 416, 200, 12, 172, 46, 92
+    im, o = canvas(x0 + 4 * (w + g) - g + 24, y0 + 3 * (h + cap) + 6)
+    for i, t in enumerate(times): o.text((x0 + i * (w + g), y0 - 14), f"t = {t} s", font=font(20, "Medium"), fill=SUB, anchor="ls")
+    for r, run in enumerate(RUNS):
+        d = load(root, run, scene); y = y0 + r * (h + cap); dot(o, 26, y + 18, COLOR[run], 7)
+        o.text((42, y + 18), NAME[run], font=font(23, "SemiBold"), fill=INK, anchor="lm")
+        good = d["off"] is None
+        o.text((42, y + 48), "turned right" if good else "went straight", font=font(19, "Medium"), fill=OK if good else BAD, anchor="lm")
+        for i, t in enumerate(times):
+            f = frame_at(d, t); x = x0 + i * (w + g); im.paste(camera(d, f, COLOR[run], w, h), (x, y))
+            text = (f.get("text") or "").strip(); text = "(no reasoning text)" if text in ("", "<NOMINAL>") else f"“{text}”"
+            for j, l in enumerate(wrap(o, text, font(17), w - 6)[:3]): o.text((x + 2, y + h + 8 + j * 22), l, font=font(17), fill=INK if text[0] == "“" else SUB)
+    im.save(f"{out}/right_turn_timeline.jpg", quality=91)
+
+def paths():
+    P = [("ce161092", "Left turn", 11, (58, -22), 92), ("a174faed", "Right turn", 8, (62, 22), 92), ("0b54c8d4", "Stop, then right turn", 10, (66, 12), 72), ("6250146a", "Lane change", 5, (88, 0), 92)]
+    w, h1, h2, g, y0 = 440, 210, 460, 14, 44
+    im, o = canvas(4 * (w + g) - g + 40, y0 + h1 + h2 + g + 58)
+    for i, (scene, title, t, (fwd, right), span) in enumerate(P):
+        x = 20 + i * (w + g); ds = {r: load(root, r, scene) for r in RUNS}; d = ds["6cam"]
+        o.text((x, y0 - 14), title, font=font(23, "SemiBold"), fill=INK, anchor="ls")
+        im.paste(camera(d, frame_at(d, t), COLOR["6cam"], w, h1), (x, y0))
+        e = d["ego"][0]; c, s = np.cos(e[2]), np.sin(e[2]); center = e[:2] + [fwd * c + right * s, fwd * s - right * c]
+        m, proj = bev(d, w, h2, center, e[2], span, trails=[(ds[r]["ego"][:, :2], COLOR[r], 4) for r in RUNS])
+        im.paste(m, (x, y0 + h1 + g)); o.rectangle([x, y0 + h1 + g, x + w - 1, y0 + h1 + g + h2 - 1], outline=LINE)
+        for r in ("3cam", "1cam"):   # 4m 벗어난 지점
+            k = int(np.argmin([abs(f["t"] - ds[r]["off"]) for f in ds[r]["frames"]])); q = proj(ds[r]["ego"][k, :2])[0] + [x, y0 + h1 + g]
+            for wd, col in ((7, "white"), (3, BAD)):
+                for a in (1, -1): o.line([q[0] - 7, q[1] - 7 * a, q[0] + 7, q[1] + 7 * a], fill=col, width=wd)
+        L = 20 * h2 / span; bx, by = x + 14, y0 + h1 + g + h2 - 14   # 축척 막대
+        o.line([bx, by, bx + L, by], fill=INK, width=3); o.text((bx + L / 2, by - 7), "20 m", font=font(16), fill=INK, anchor="ms")
+    y, x = im.height - 26, 24
+    for col, txt, wd in [((176, 183, 192), "Recorded route", 9)] + [(COLOR[r], NAME[r], 4) for r in RUNS]:
+        o.line([x, y, x + 34, y], fill=col, width=wd); o.text((x + 44, y), txt, font=font(20), fill=INK, anchor="lm"); x += 44 + o.textlength(txt, font=font(20)) + 36
+    for a in (1, -1): o.line([x, y - 7 * a, x + 14, y + 7 * a], fill=BAD, width=3)
+    o.text((x + 24, y), "4 m off route (official scoring stops here)", font=font(20), fill=INK, anchor="lm")
+    im.save(f"{out}/driven_paths.png")
+
+def turn_distance():
+    W, H, l, r, t, b = 1100, 430, 70, 230, 56, 46; T0, T1, Y1 = 6.5, 10.5, 40
+    im, o = canvas(W * SS, H * SS); X = lambda v: (l + (v - T0) / (T1 - T0) * (W - l - r)) * SS; Y = lambda v: (H - b - v / Y1 * (H - t - b)) * SS
+    F = lambda z, wt="Regular": font(z * SS, wt)
+    o.text((20 * SS, 26 * SS), "Distance to where the planned right turn begins", font=F(21, "SemiBold"), fill=INK, anchor="lm")
+    for v in range(0, 41, 10):
+        o.line([X(T0), Y(v), X(T1), Y(v)], fill=LINE, width=SS); o.text((X(T0) - 10 * SS, Y(v)), f"{v} m", font=F(16), fill=SUB, anchor="rm")
+    for v in range(7, 11): o.text((X(v), Y(0) + 10 * SS), f"{v} s", font=F(16), fill=SUB, anchor="ma")
+    notes = {"6cam": ("6 cameras", "starts turning", 3.4), "3cam": ("3 cameras", "plan switches to straight", 13.6), "1cam": ("1 camera", "plan switches to straight", 8.6)}
+    for run in RUNS:
+        fs = [f for f in load(root, run, "a174faed")["frames"] if "plan" in f and T0 <= f["t"] <= T1]; pts = []
+        for f in fs:
+            v = turn_start(f)
+            if v is None: break
+            pts.append((X(f["t"]), Y(v)))
+        o.line(pts, fill=COLOR[run], width=3 * SS, joint="curve"); q = pts[-1]
+        if run == "6cam": dot(o, *q, COLOR[run], 5 * SS)
+        else:
+            for a in (1, -1): o.line([q[0] - 6 * SS, q[1] - 6 * SS * a, q[0] + 6 * SS, q[1] + 6 * SS * a], fill=COLOR[run], width=3 * SS)
+        n, txt, y = notes[run]; x = q[0] + 14 * SS
+        o.text((x, Y(y)), n, font=F(17, "SemiBold"), fill=INK, anchor="lm"); o.text((x + o.textlength(n, font=F(17, "SemiBold")) + 8 * SS, Y(y)), txt, font=F(16), fill=SUB, anchor="lm")
+    im.resize((W, H), Image.LANCZOS).save(f"{out}/turn_start_distance.png")
+
+configs(); turn_distance(); timeline(); paths()
