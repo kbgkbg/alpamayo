@@ -1,5 +1,5 @@
 """그림 공통 도구. export_rollouts.py가 뽑은 원본 화면과 지도로 캡처 화면과 위에서 본 지도를 그린다."""
-import json
+import glob, json
 from functools import lru_cache
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -29,6 +29,18 @@ def load(root, run, scene, tag="01"):
             if dist[i] >= 4: d["off"] = f["t"]
             elif s > .995: d["done"] = f["t"]
     return d
+
+def tags(root, run):
+    return sorted(p[-2:] for p in glob.glob(f"{root}/side4_{run}_[0-9][0-9]"))
+
+def made_it(d):
+    """기록 경로대로 돌았거나 차선을 바꿨는가. 진행률은 옆 차선으로 가도 1.00이 나와서 쓰지 않는다."""
+    g = np.array(d["gt"]); e = d["ego"]; ang = lambda v: np.arctan2(v[1], v[0]); wrap = lambda a: (a + np.pi) % (2 * np.pi) - np.pi
+    end = ang(g[-1] - g[-8])
+    if abs(wrap(end - ang(g[8] - g[0]))) > np.radians(45):   # 회전 씬: 마지막 방향이 기록과 20도 안쪽
+        return bool(abs(wrap(e[-1, 2] - end)) < np.radians(20))
+    q = e[np.hypot(*(e[:, :2] - g[-1]).T).argmin(), :2] - g[-1]   # 차선 변경 씬: 기록 끝에서 옆으로 1.5m 안쪽
+    return bool(abs(q @ [-np.sin(end), np.cos(end)]) < 1.5)
 
 def frame_at(d, t):
     return min((f for f in d["frames"] if "img" in f), key=lambda f: abs(f["t"] - t))

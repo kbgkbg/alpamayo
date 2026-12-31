@@ -4,7 +4,7 @@
 사용법: export_rollouts.py <results 폴더> <출력 폴더> <실행 이름>...
 """
 import asyncio, glob, json, os, pathlib, sys
-import numpy as np, shapely
+import numpy as np, polars as pl, shapely
 from omegaconf import OmegaConf
 from alpasim_utils.artifact import Artifact
 from eval.asl_loader import load_scenario_eval_input_from_asl
@@ -59,6 +59,11 @@ for name in names:
         mp = {}
         for l in ShapelyMap.from_vec_map(s.vec_map).renderable_linestrings:
             mp.setdefault(l.name, []).append(r(np.asarray(l.linestring.coords)[:, :2]))
+        # 종류별 첫 충돌 시각(초). 공식 채점이 버리는 경로 이탈 뒤의 충돌도 넣는다.
+        m = pl.read_parquet(asl.replace("rollout.asl", "metrics.parquet")); hit = {}
+        for k in ("collision_front", "collision_lateral", "collision_rear"):
+            h = m.filter((pl.col("name") == k) & (pl.col("values") > 0))["timestamps_us"]
+            if len(h): hit[k[10:]] = round((h.min() - m["timestamps_us"].min()) / 1e6, 2)
         size = [ego.raabb.size_x, ego.raabb.size_y] if hasattr(ego.raabb, "size_x") else None
-        json.dump({"frames": frames, "map": mp, "gt": r(s.ego_recorded_ground_truth_trajectory.positions[:, :2]), "size": size}, open(f"{d}/data.json", "w"))
+        json.dump({"frames": frames, "map": mp, "gt": r(s.ego_recorded_ground_truth_trajectory.positions[:, :2]), "size": size, "hit": hit}, open(f"{d}/data.json", "w"))
         print(name, scene, len(frames), {k: len(v) for k, v in mp.items()}, size, flush=True)
