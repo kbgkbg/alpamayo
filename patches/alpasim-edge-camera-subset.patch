@@ -208,3 +208,29 @@ index b4ba38b..f0f7299 100644
      trajectory_selection: TrajectorySelectionConfig = field(
          default_factory=TrajectorySelectionConfig
      )
+diff --git a/src/runtime/alpasim_runtime/config.py b/src/runtime/alpasim_runtime/config.py
+index d79255d..7321048 100644
+--- a/src/runtime/alpasim_runtime/config.py
++++ b/src/runtime/alpasim_runtime/config.py
+@@ -324,6 +324,9 @@ class SimulationConfig:
+ 
+     n_sim_steps: int = MISSING
+     n_rollouts: int = MISSING
++    # Base session seed sent to the driver; rollout k uses random_seed + k.
++    # 0 keeps the default of a random seed per session.
++    random_seed: int = 0
+ 
+     control_timestep_us: int = 100_000
+     pose_reporting_interval_us: int = 0  # 0 = no intermediate reporting
+diff --git a/src/runtime/alpasim_runtime/simulate/__main__.py b/src/runtime/alpasim_runtime/simulate/__main__.py
+index 0b70c22..a01b50e 100644
+--- a/src/runtime/alpasim_runtime/simulate/__main__.py
++++ b/src/runtime/alpasim_runtime/simulate/__main__.py
+@@ -188,6 +188,7 @@ def build_simulation_request(
+ 
+         rollout_spec = runtime_pb2.RolloutSpec(
+             nr_rollouts=n_rollouts_to_dispatch,
++            random_seed=user_config.simulation_config.random_seed,
+             scene=scene_to_proto(scene),
+         )
+         rollout_specs.append(rollout_spec)

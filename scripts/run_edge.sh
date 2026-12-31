@@ -37,6 +37,9 @@ done
 
 [ -n "$BLACK" ] && set -- "+driver.model.blackout_cameras=[$BLACK]" "$@"
 
+# SEED를 주면 모델의 무작위 뽑기를 고정한다. 판단마다 SEED + 판단 번호를 쓰므로, 시드끼리는 1000 이상 띄운다.
+[ -n "${SEED:-}" ] && set -- "driver.model.force_determinism=true" "+runtime.simulation_config.random_seed=$SEED" "$@"
+
 exec "$ROOT/scripts/run_alpasim.sh" "$NAME" driver=alpamayo2_edge \
   "driver.inference.use_cameras=[$use]" \
   "runtime.simulation_config.cameras=[$render]" \

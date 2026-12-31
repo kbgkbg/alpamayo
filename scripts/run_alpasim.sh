@@ -45,6 +45,10 @@ esac
   echo "date: $(date -Is)"
   echo "alpasim_commit: $(git -C "$SIM" rev-parse HEAD)"
   echo "alpasim_dirty: $(git -C "$SIM" status --porcelain --untracked-files=no | wc -l)"
+  echo "repo_commit: $(git -C "$ROOT" rev-parse HEAD 2>/dev/null)"
+  echo "repo_dirty: $(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l)"
+  echo "patch_applied: $(git -C "$SIM" diff | cmp -s - "$ROOT/patches/alpasim-edge-camera-subset.patch" && echo same || echo DIFFERENT)"
+  echo "seed: ${SEED:-random}"
   echo "args: ${ARGS[*]}"
 } > "$OUT/meta.txt"
 
