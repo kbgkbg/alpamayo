@@ -5,7 +5,8 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 COLOR = {"6cam": (37, 125, 224), "3cam": (244, 114, 48), "1cam": (0, 184, 148)}
-NAME = {"6cam": "6 cameras", "3cam": "3 cameras", "1cam": "1 camera"}
+COLOR |= {"3b": COLOR["3cam"], "1b": COLOR["1cam"]}   # b: 뺀 카메라 자리를 검은 화면으로 채운 구성
+NAME = {"6cam": "6 cameras", "3cam": "3 cameras", "1cam": "1 camera", "3b": "3 cameras + black", "1b": "1 camera + black"}
 INK, SUB, LINE = (28, 32, 38), (105, 112, 122), (222, 226, 231)
 OK, BAD = (24, 128, 72), (200, 38, 38)
 SS = 3   # 선을 매끈하게 하려고 크게 그린 뒤 줄인다

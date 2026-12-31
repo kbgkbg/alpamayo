@@ -90,4 +90,60 @@ def turn_distance():
         o.text((x, Y(y)), n, font=F(17, "SemiBold"), fill=INK, anchor="lm"); o.text((x + o.textlength(n, font=F(17, "SemiBold")) + 8 * SS, Y(y)), txt, font=F(16), fill=SUB, anchor="lm")
     im.resize((W, H), Image.LANCZOS).save(f"{out}/turn_start_distance.png")
 
+def cross(o, q, col, r=7, wd=3):
+    for w, c in ((wd + 4, "white"), (wd, col)):
+        for a in (1, -1): o.line([q[0] - r, q[1] - r * a, q[0] + r, q[1] + r * a], fill=c, width=w)
+
+def black_setup():
+    cams = [("cross_left_120fov", "Cross left"), ("front_wide_120fov", "Front wide"), ("cross_right_120fov", "Cross right"), ("rear_left_70fov", "Rear left"), ("rear_right_70fov", "Rear right"), ("front_tele_30fov", "Front tele")]
+    w, h, g, x0, y0 = 252, 142, 8, 256, 44; im, o = canvas(x0 + 6 * (w + g) - g + 24, y0 + 2 * (h + g) + 14)
+    for i, (c, n) in enumerate(cams):
+        x = x0 + i * (w + g); o.text((x + w / 2, y0 - 14), n, font=font(19, "Medium"), fill=SUB, anchor="ms")
+        pic = Image.open(f"{views}/camera_{c}.jpg").convert("RGB").resize((w, h), Image.LANCZOS)
+        for r, keep in enumerate(((0, 1, 2), (1,))): im.paste(pic if i in keep else (0, 0, 0), (x, y0 + r * (h + g), x + w, y0 + r * (h + g) + h))
+    for r, run in enumerate(("3b", "1b")):
+        y = y0 + r * (h + g) + h / 2; dot(o, 26, y - 14, COLOR[run], 7)
+        o.text((42, y - 14), NAME[run], font=font(21, "SemiBold"), fill=INK, anchor="lm"); o.text((42, y + 14), "22 input frames, same as 6", font=font(17), fill=SUB, anchor="lm")
+    im.save(f"{out}/blackout_setup.jpg", quality=91)
+
+# 첫 충돌 시각(초). compare_scenes.py 출력에서 옮겼다.
+HIT = {("3cam", "6250146a"): 11.5, ("1cam", "6250146a"): 10.6, ("3b", "ce161092"): 6.0, ("1b", "ce161092"): 6.0, ("1b", "0b54c8d4"): 15.5, ("3b", "6250146a"): 17.6, ("1b", "6250146a"): 14.9}
+
+def black_paths():
+    P = [("ce161092", "Left turn", (38, -24), 108), ("a174faed", "Right turn", (56, 22), 80), ("0b54c8d4", "Stop, then right turn", (68, 14), 62), ("6250146a", "Lane change", (100, 0), 150)]
+    w, h, g, x0, y0 = 392, 330, 12, 150, 44; im, o = canvas(x0 + 4 * (w + g) - g + 20, y0 + 2 * (h + g) + 48)
+    for i, (scene, title, (fwd, right), span) in enumerate(P):
+        x = x0 + i * (w + g); o.text((x, y0 - 14), title, font=font(23, "SemiBold"), fill=INK, anchor="ls")
+        for r, (cut, blk) in enumerate((("3cam", "3b"), ("1cam", "1b"))):
+            y = y0 + r * (h + g); d = load(root, cut, scene); b = load(root, blk, scene); e = d["ego"][0]; c, s = np.cos(e[2]), np.sin(e[2])
+            m, proj = bev(d, w, h, e[:2] + [fwd * c + right * s, fwd * s - right * c], e[2], span, trails=[(d["ego"][:, :2], COLOR[cut], 4), (b["ego"][:, :2], INK, 4)])
+            mo = ImageDraw.Draw(m)
+            for run, q in ((cut, d), (blk, b)):
+                if (run, scene) in HIT:
+                    k = int(np.argmin([abs(f["t"] - HIT[run, scene]) for f in q["frames"]])); cross(mo, proj(q["ego"][k, :2])[0], BAD)
+            im.paste(m, (x, y)); o.rectangle([x, y, x + w - 1, y + h - 1], outline=LINE); L = 20 * h / span
+            o.line([x + 12, y + h - 12, x + 12 + L, y + h - 12], fill=INK, width=3); o.text((x + 12 + L / 2, y + h - 18), "20 m", font=font(15), fill=INK, anchor="ms")
+    for r, run in enumerate(("3cam", "1cam")):
+        y = y0 + r * (h + g) + 18; dot(o, 24, y, COLOR[run], 7); o.text((38, y), NAME[run], font=font(21, "SemiBold"), fill=INK, anchor="lm")
+    y, x = im.height - 24, x0
+    for cols, txt, wd in [([(176, 183, 192)], "Recorded route", 9), ([COLOR["3cam"], COLOR["1cam"]], "Cameras removed", 4), ([INK], "Removed cameras replaced with black frames", 4)]:
+        for k, col in enumerate(cols): o.line([x + k * 20, y, x + (k + 1) * 40 / len(cols), y], fill=col, width=wd)
+        o.text((x + 50, y), txt, font=font(19), fill=INK, anchor="lm"); x += 50 + o.textlength(txt, font=font(19)) + 34
+    cross(o, (x + 7, y), BAD); o.text((x + 24, y), "First collision", font=font(19), fill=INK, anchor="lm"); im.save(f"{out}/blackout_paths.png")
+
+def left_collision():
+    scene, times = "ce161092", (4, 5, 6, 7); w, hc, hm, g, x0, y0 = 392, 180, 210, 12, 196, 44
+    im, o = canvas(x0 + 4 * (w + g) - g + 20, y0 + 2 * (hc + hm + 22) - 8)
+    for i, t in enumerate(times): o.text((x0 + i * (w + g), y0 - 14), f"t = {t} s", font=font(20, "Medium"), fill=SUB, anchor="ls")
+    for r, (run, txt, col) in enumerate((("6cam", "stays in lane", OK), ("3b", "merges into a car", BAD))):
+        y = y0 + r * (hc + hm + 22); d = load(root, run, scene); dot(o, 20, y + 18, COLOR[run], 7)
+        for k, part in enumerate(NAME[run].split(" + ")): o.text((34, y + 18 + k * 25), ("+ " if k else "") + part, font=font(21, "SemiBold"), fill=INK, anchor="lm")
+        o.text((34, y + (74 if "+" in NAME[run] else 46)), txt, font=font(18, "Medium"), fill=col, anchor="lm")
+        for i, t in enumerate(times):
+            f = frame_at(d, t); x = x0 + i * (w + g); ex, ey, yaw = f["ego"]; im.paste(camera(d, f, COLOR[run], w, hc), (x, y))
+            m, _ = bev(d, w, hm, np.array([ex, ey]), yaw, 26, plan=f.get("plan"), cars=f["cars"], ego=(ex, ey, yaw, COLOR[run])); im.paste(m, (x, y + hc))
+            o.rectangle([x, y, x + w - 1, y + hc + hm - 1], outline=LINE)
+    im.save(f"{out}/left_turn_collision.jpg", quality=91)
+
+black_setup(); black_paths(); left_collision()
 configs(); turn_distance(); timeline(); paths()

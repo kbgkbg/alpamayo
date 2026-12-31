@@ -6,10 +6,10 @@ from PIL import Image, ImageDraw
 from figlib import *
 
 root, out = sys.argv[1:3]
-SCENES = {"left_turn": ("ce161092", 7, 18.4), "right_turn": ("a174faed", 4, 15.4), "stop_right_turn": ("0b54c8d4", 6.4, 17.4), "lane_change": ("6250146a", 2.4, 13.4)}
-RUNS, w, g, head, hc, hm = ("6cam", "3cam", "1cam"), 312, 10, 34, 156, 280
+SCENES = {"right_turn_blackout": ("a174faed", 4, 15.4), "left_turn": ("ce161092", 7, 18.4), "right_turn": ("a174faed", 4, 15.4), "stop_right_turn": ("0b54c8d4", 6.4, 17.4), "lane_change": ("6250146a", 2.4, 13.4)}
+w, g, head, hc, hm = 312, 10, 34, 156, 280
 for name in sys.argv[3:] or SCENES:
-    scene, t0, t1 = SCENES[name]; ds = {r: load(root, r, scene) for r in RUNS}
+    scene, t0, t1 = SCENES[name]; RUNS = ("3cam", "3b", "1b") if "blackout" in name else ("6cam", "3cam", "1cam"); ds = {r: load(root, r, scene) for r in RUNS}
     W, H = 3 * w + 2 * g, head + hc + 6 + hm; path = f"{out}/{name}.gif"
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-threads", "4", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "10", "-i", "-", "-vf",
         "split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle", path], stdin=subprocess.PIPE)
