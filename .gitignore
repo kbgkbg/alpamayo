@@ -1,0 +1,9 @@
+# NVIDIA 코드, 씬, 가중치는 올리지 않는다
+external/
+*.usdz
+*.safetensors
+# 주행 원본(로그, 영상, 설정)은 용량이 커서 메모만 올린다
+results/*
+!results/*_notes.md
+docs/research.md
+__pycache__/

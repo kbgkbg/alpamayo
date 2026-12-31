@@ -1,0 +1,210 @@
+diff --git a/src/driver/src/alpasim_driver/models/alpamayo2_edge_model.py b/src/driver/src/alpasim_driver/models/alpamayo2_edge_model.py
+index 97a3230..1c29d90 100644
+--- a/src/driver/src/alpasim_driver/models/alpamayo2_edge_model.py
++++ b/src/driver/src/alpasim_driver/models/alpamayo2_edge_model.py
+@@ -5,7 +5,9 @@
+ 
+ from __future__ import annotations
+ 
++import logging
+ import math
++import time
+ from bisect import bisect_right
+ from typing import Any
+ 
+@@ -35,6 +37,24 @@ from .trajectory_selection import (
+ )
+ 
+ 
++logger = logging.getLogger(__name__)
++
++
++def _cache_processor(load: Any) -> Any:
++    """Memoize the SDK's processor loader per (tokenizer, config) object."""
++    cache: dict[tuple[int, int], tuple[Any, Any, Any]] = {}
++
++    def get_processor(tokenizer: Any, model_config: Any) -> Any:
++        key = (id(tokenizer), id(model_config))
++        if key not in cache:
++            # Keep both objects alive so their ids cannot be reused.
++            cache[key] = (load(tokenizer, model_config), tokenizer, model_config)
++        return cache[key][0]
++
++    get_processor.cache_clear = cache.clear  # type: ignore[attr-defined]
++    return get_processor
++
++
+ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+     """Consume 10 Hz camera buffers and return 10 Hz poses in the planning rig."""
+ 
+@@ -47,6 +67,10 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+     )
+     FRONT_OFFSETS_US = (-2_000_000, -1_000_000, -500_000, -100_000, 0)
+     OTHER_OFFSETS_US = (-1_000_000, -100_000, 0)
++    # Cameras this instance consumes; a subset of CAMERA_IDS in the same order.
++    _camera_ids: tuple[str, ...] = CAMERA_IDS
++    # Consumed cameras whose pixels are blacked out while their slots are kept.
++    _blackout: frozenset[str] = frozenset()
+ 
+     @classmethod
+     def from_config(
+@@ -61,8 +85,12 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+             raise ValueError("Alpamayo 2 Edge requires output_frequency_hz=10")
+         if context_length not in (None, cls.CONTEXT_LENGTH):
+             raise ValueError("Alpamayo 2 Edge requires context_length=21 at 10 Hz")
+-        if set(camera_ids) != set(cls.CAMERA_IDS) or len(camera_ids) != 6:
+-            raise ValueError(f"Alpamayo 2 Edge requires cameras {cls.CAMERA_IDS}")
++        if (
++            not camera_ids
++            or len(set(camera_ids)) != len(camera_ids)
++            or not set(camera_ids) <= set(cls.CAMERA_IDS)
++        ):
++            raise ValueError(f"Alpamayo 2 Edge requires a subset of {cls.CAMERA_IDS}")
+         if model_cfg.cfg_guidance_weight is not None:
+             raise ValueError("Alpamayo 2 Edge does not support navigation CFG")
+         if model_cfg.diffusion_expert_cuda_graph:
+@@ -71,10 +99,16 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+             raise ValueError("Edge plan microbatching is not implemented")
+         if model_cfg.image_decode_device != "cpu":
+             raise ValueError("Edge input preparation requires image_decode_device=cpu")
+-        return cls(model_cfg, device)
++        return cls(model_cfg, device, camera_ids)
+ 
+-    def __init__(self, model_cfg: ModelConfig, device: torch.device):
++    def __init__(
++        self,
++        model_cfg: ModelConfig,
++        device: torch.device,
++        camera_ids: list[str] | None = None,
++    ):
+         from alpamayo2_edge import helper
++        from alpamayo2_edge import sample as sdk_sample
+         from alpamayo2_edge.checkpoint import load_model
+         from huggingface_hub import constants as hf_constants
+ 
+@@ -92,11 +126,33 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+             or self._selection.skip_first_n_distance_points < 0
+         ):
+             raise ValueError("Invalid trajectory selection distance window")
++        if camera_ids is not None:
++            self._camera_ids = tuple(c for c in self.CAMERA_IDS if c in camera_ids)
++        # The SDK validates every input against this module-level dict and also binds
++        # it as a default argument, so edit it in place instead of replacing it.
++        sdk_sample.CAMERA_FRAME_COUNTS.clear()
++        sdk_sample.CAMERA_FRAME_COUNTS.update(
++            {
++                CAMERA_NAME_TO_INDEX[c]: len(self._offsets_us(c))
++                for c in self._camera_ids
++            }
++        )
++        self._blackout = frozenset(model_cfg.blackout_cameras)
++        if not self._blackout < set(self._camera_ids):
++            raise ValueError(
++                f"blackout_cameras must be a proper subset of {self._camera_ids}"
++            )
++        logger.info("Edge camera subset: %s", self._camera_ids)
++        logger.info("Edge blackout cameras: %s", sorted(self._blackout))
+         self._device = device
+         self._num_samples = model_cfg.num_trajectory_samples
+         self._deterministic = model_cfg.force_determinism
+         if self._deterministic:
+             configure_deterministic_runtime()
++        # The SDK reloads the processor from disk on every call (~0.8 s). It holds no
++        # per-call state, so load it once per process.
++        if not hasattr(helper.get_processor, "cache_clear"):
++            helper.get_processor = _cache_processor(helper.get_processor)
+         self._helper = helper
+         self._model, _ = load_model(
+             model_cfg.checkpoint_path,
+@@ -110,9 +166,14 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+         ):
+             raise ValueError("Edge checkpoint must predict poses at 10 Hz")
+ 
++    @classmethod
++    def _offsets_us(cls, camera: str) -> tuple[int, ...]:
++        front = CAMERA_NAME_TO_INDEX[camera] in (1, 6)
++        return cls.FRONT_OFFSETS_US if front else cls.OTHER_OFFSETS_US
++
+     @property
+     def camera_ids(self) -> list[str]:
+-        return list(self.CAMERA_IDS)
++        return list(self._camera_ids)
+ 
+     @property
+     def context_length(self) -> int:
+@@ -149,16 +210,13 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+             prediction.ego_pose_history, t0_us, self.HISTORY_STEPS, 0.1
+         )
+         frames, indices, timestamps = [], [], []
+-        for camera in self.CAMERA_IDS:
++        for camera in self._camera_ids:
+             entries = prediction.camera_images[camera]
+             times = [int(entry[0]) for entry in entries]
+             if not times or any(a >= b for a, b in zip(times, times[1:])):
+                 raise ModelInputValidationError(f"{camera}: timestamps must increase")
+             index = CAMERA_NAME_TO_INDEX[camera]
+-            offsets = (
+-                self.FRONT_OFFSETS_US if index in (1, 6) else self.OTHER_OFFSETS_US
+-            )
+-            for offset in offsets:
++            for offset in self._offsets_us(camera):
+                 target = t0_us + offset
+                 selected = bisect_right(times, target) - 1
+                 if selected < 0 or target - times[selected] > 100_000:
+@@ -183,6 +241,9 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+                         list(frames[0].shape[:2]),
+                         interpolation=InterpolationMode.BICUBIC,
+                     ).permute(1, 2, 0)
++                if camera in self._blackout:
++                    # Keep frame count, order, shape and timestamps identical.
++                    frame = torch.zeros_like(frame)
+                 frames.append(frame)
+                 indices.append(index)
+                 timestamps.append(times[selected])
+@@ -204,6 +265,7 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+     def predict(self, prediction_input: PredictionInput) -> TrajectoryPrediction:
+         if not prediction_input.ego_pose_history:
+             raise ModelInputValidationError("Edge requires ego pose history")
++        started = time.perf_counter()
+         t0_us = int(prediction_input.ego_pose_history[-1].timestamp_us)
+         prepared = self._prepare_sample(prediction_input, t0_us)
+         if self._deterministic:
+@@ -213,6 +275,9 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+         inputs = self._helper.prepare_model_inputs(
+             prepared["sample"], self._model.config, self._model.tokenizer
+         )
++        input_ids = inputs.get("tokenized_data", {}).get("input_ids")
++        prompt_tokens = -1 if input_ids is None else int(input_ids.shape[-1])
++        prepared_at = time.perf_counter()
+         inputs = self._helper.to_device(inputs, device=self._device)
+         with (
+             torch.inference_mode(),
+@@ -228,6 +293,14 @@ class Alpamayo2EdgeModel(BaseTrajectoryModel):
+             )
+         positions = xyz[0, 0].float().cpu().numpy()
+         rotations = rotations[0, 0].float().cpu().numpy()
++        # .cpu() above waits for the GPU, so this covers the whole forward pass.
++        logger.info(
++            "edge_timing cameras=%d prompt_tokens=%d prepare_ms=%.1f model_ms=%.1f",
++            len(self._camera_ids),
++            prompt_tokens,
++            (prepared_at - started) * 1e3,
++            (time.perf_counter() - prepared_at) * 1e3,
++        )
+         timestamps = (
+             t0_us + np.arange(1, positions.shape[1] + 1, dtype=np.uint64) * 100_000
+         )
+diff --git a/src/driver/src/alpasim_driver/schema.py b/src/driver/src/alpasim_driver/schema.py
+index b4ba38b..f0f7299 100644
+--- a/src/driver/src/alpasim_driver/schema.py
++++ b/src/driver/src/alpasim_driver/schema.py
+@@ -60,6 +60,9 @@ class ModelConfig:
+     # Alpamayo 2 only. Splits plan sampling into sequential calls to cap
+     # peak GPU memory; unset samples all plans in one call.
+     plan_microbatch_size: int | None = None
++    # Alpamayo 2 Edge only. Cameras whose frames are replaced with black images just
++    # before preprocessing: the input layout stays the same, only the content is lost.
++    blackout_cameras: list[str] = field(default_factory=list)
+     trajectory_selection: TrajectorySelectionConfig = field(
+         default_factory=TrajectorySelectionConfig
+     )
