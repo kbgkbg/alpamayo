@@ -19,15 +19,17 @@ fi
 mkdir -p "$OUT"
 export PATH="$HOME/.cargo/bin:$PATH"
 
-# GPU 한 장에 렌더러와 모델이 함께 올라가므로 동시 주행은 1개로 제한한다.
+# CONC: 동시에 달릴 씬 수(기본 1). 난수는 씬마다 SEED + 판단 번호로 정해지고 모델은 한 번에 한 판단만 처리해서,
+# 여러 씬을 함께 달려도 입력이 섞이지 않는다. 대신 모델 계산 시간은 서로 밀려 길어지므로 CONC가 다르면 비교하지 않는다.
+CONC="${CONC:-1}"
 ARGS=(
   deploy=local topology=1gpu
-  defines.nre_cache_size=2
-  runtime.endpoints.renderer.n_concurrent_rollouts=1
-  runtime.endpoints.driver.n_concurrent_rollouts=1
-  runtime.endpoints.physics.n_concurrent_rollouts=1
-  runtime.endpoints.controller.n_concurrent_rollouts=1
-  runtime.endpoints.trafficsim.n_concurrent_rollouts=1
+  defines.nre_cache_size=$((CONC + 1))
+  runtime.endpoints.renderer.n_concurrent_rollouts=$CONC
+  runtime.endpoints.driver.n_concurrent_rollouts=$CONC
+  runtime.endpoints.physics.n_concurrent_rollouts=$CONC
+  runtime.endpoints.controller.n_concurrent_rollouts=$CONC
+  runtime.endpoints.trafficsim.n_concurrent_rollouts=$CONC
   wizard.timeout=3600
   # 카탈로그는 같은 씬의 최신 버전(26.04)을 새로 받으려 한다. 받아둔 26.01만 쓴다.
   "+scenes.local_usdz_dir=$SIM/data/nre-artifacts/all-usdzs"
@@ -49,6 +51,7 @@ esac
   echo "repo_dirty: $(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l)"
   echo "patch_applied: $(git -C "$SIM" diff | cmp -s - "$ROOT/patches/alpasim-edge-camera-subset.patch" && echo same || echo DIFFERENT)"
   echo "seed: ${SEED:-random}"
+  echo "concurrent: $CONC"
   echo "args: ${ARGS[*]}"
 } > "$OUT/meta.txt"
 
