@@ -21,14 +21,14 @@ for r in "${ROWS[@]}"; do [ -s "$USDZ/${r#*,}.usdz" ] || { echo "씬이 없음: 
 echo "씬 ${#ROWS[@]}개 준비됨 $(date +%T)"
 
 bad=0
-for k in 0 1 2; do
+for k in ${ORDER:-0 1 2}; do   # ORDER: 묶음 순서. 2벌을 띄울 때 큰 씬이 겹치지 않게 엇갈린다
   ids=""; for i in "${!ROWS[@]}"; do [ $((i % 3)) -eq $k ] && ids+="${ids:+,}clipgt-${ROWS[$i]%,*}"; done
   for c in "$@"; do
     name="eval30_${c/%[631]/${c}cam}_$(printf "\\x$((61 + k))")"; out="results/$name"
     grep -q '^exit_code: 0' "$out/meta.txt" 2>/dev/null && { echo "$name 건너뜀"; continue; }
     [ -e "$out" ] && mv "$out" "${out}_failed_$(date +%H%M%S)"
     # 같은 PC의 다른 프로그램이 GPU를 쓰고 있으면 기다린다(최대 2시간).
-    for w in $(seq 120); do [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)" -lt 6000 ] && break; [ "$w" = 1 ] && echo "GPU 대기 시작 $(date +%T)"; sleep 60; done
+    for w in $(seq 120); do [ "$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits)" -lt "${GPU_FREE_BELOW:-6000}" ] && break; [ "$w" = 1 ] && echo "GPU 대기 시작 $(date +%T)"; sleep 60; done
     SEED=100000 scripts/run_edge.sh "$name" "$c" "scenes.clip_ids=[$ids]" \
       nav_instruction=v5_anonymized "defines.route_data=$ROOT/external/nav_v5_anonymized" | grep -E "exit|wall|vram" | tr '\n' ' '
     grep -q '^exit_code: 0' "$out/meta.txt" || bad=$((bad + 1)); echo " $name $(date +%T)"

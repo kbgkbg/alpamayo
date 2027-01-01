@@ -19,17 +19,18 @@ fi
 mkdir -p "$OUT"
 export PATH="$HOME/.cargo/bin:$PATH"
 
-# CONC: 동시에 달릴 씬 수(기본 1). 난수는 씬마다 SEED + 판단 번호로 정해지고 모델은 한 번에 한 판단만 처리해서,
-# 여러 씬을 함께 달려도 입력이 섞이지 않는다. 대신 모델 계산 시간은 서로 밀려 길어지므로 CONC가 다르면 비교하지 않는다.
-CONC="${CONC:-1}"
+# GPU를 더 쓰려고 씬을 함께 달릴 때는 시뮬레이터를 통째로 2벌 띄운다(scripts/run_eval30_pair.sh).
+# 한 시뮬레이터에 여러 씬을 넣으면 렌더러가 "tensors on different devices" 오류로 주행을 실패시키고, CPU 전처리가 막혀 더 느렸다.
+# PROJECT: 컨테이너 묶음 이름. 2벌이 서로 다른 이름을 써야 한다.   CACHE: 렌더러가 메모리에 들고 있을 씬 수.
+export COMPOSE_PROJECT_NAME="${PROJECT:-run}"
 ARGS=(
   deploy=local topology=1gpu
-  defines.nre_cache_size=$((CONC + 1))
-  runtime.endpoints.renderer.n_concurrent_rollouts=$CONC
-  runtime.endpoints.driver.n_concurrent_rollouts=$CONC
-  runtime.endpoints.physics.n_concurrent_rollouts=$CONC
-  runtime.endpoints.controller.n_concurrent_rollouts=$CONC
-  runtime.endpoints.trafficsim.n_concurrent_rollouts=$CONC
+  "defines.nre_cache_size=${CACHE:-2}"
+  runtime.endpoints.renderer.n_concurrent_rollouts=1
+  runtime.endpoints.driver.n_concurrent_rollouts=1
+  runtime.endpoints.physics.n_concurrent_rollouts=1
+  runtime.endpoints.controller.n_concurrent_rollouts=1
+  runtime.endpoints.trafficsim.n_concurrent_rollouts=1
   wizard.timeout=3600
   # 카탈로그는 같은 씬의 최신 버전(26.04)을 새로 받으려 한다. 받아둔 26.01만 쓴다.
   "+scenes.local_usdz_dir=$SIM/data/nre-artifacts/all-usdzs"
@@ -51,7 +52,7 @@ esac
   echo "repo_dirty: $(git -C "$ROOT" status --porcelain 2>/dev/null | wc -l)"
   echo "patch_applied: $(git -C "$SIM" diff | cmp -s - "$ROOT/patches/alpasim-edge-camera-subset.patch" && echo same || echo DIFFERENT)"
   echo "seed: ${SEED:-random}"
-  echo "concurrent: $CONC"
+  echo "project: $COMPOSE_PROJECT_NAME"
   echo "args: ${ARGS[*]}"
 } > "$OUT/meta.txt"
 
