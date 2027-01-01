@@ -7,7 +7,7 @@ from figlib import *
 
 root, out = sys.argv[1:3]
 SCENES = {"right_turn_blackout": ("a174faed", 4, 15.4), "left_turn": ("ce161092", 7, 18.4), "right_turn": ("a174faed", 4, 15.4), "stop_right_turn": ("0b54c8d4", 6.4, 17.4), "lane_change": ("6250146a", 2.4, 13.4),
-          "straight_city": ("6ab146ad", 9.6, 19.4), "straight_residential": ("d08a71c4", 3, 12.6)}   # 아래 두 씬은 eval30
+          "straight_city": ("6ab146ad", 9.6, 19.4), "straight_residential": ("d08a71c4", 3, 12.6), "straight_residential_blackout": ("d08a71c4", 3, 12.6)}   # straight_*는 eval30
 w, g, head, hc, hm = 312, 10, 34, 156, 280
 for name in sys.argv[3:] or SCENES:
     scene, t0, t1 = SCENES[name]; RUNS = ("3cam", "3b", "1b") if "blackout" in name else ("6cam", "3cam", "1cam"); e30 = glob.glob(f"{root}/eval30_*/{scene}")
