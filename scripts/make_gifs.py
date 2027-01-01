@@ -1,15 +1,17 @@
 """6대/3대/1대 주행을 나란히 보여주는 GIF. 위는 원본 전방 화면 + 모델 경로, 아래는 위에서 본 지도.
 사용법: make_gifs.py <export 폴더> <출력 폴더> [씬 이름...]"""
-import subprocess, sys
+import glob, subprocess, sys
 import numpy as np
 from PIL import Image, ImageDraw
 from figlib import *
 
 root, out = sys.argv[1:3]
-SCENES = {"right_turn_blackout": ("a174faed", 4, 15.4), "left_turn": ("ce161092", 7, 18.4), "right_turn": ("a174faed", 4, 15.4), "stop_right_turn": ("0b54c8d4", 6.4, 17.4), "lane_change": ("6250146a", 2.4, 13.4)}
+SCENES = {"right_turn_blackout": ("a174faed", 4, 15.4), "left_turn": ("ce161092", 7, 18.4), "right_turn": ("a174faed", 4, 15.4), "stop_right_turn": ("0b54c8d4", 6.4, 17.4), "lane_change": ("6250146a", 2.4, 13.4),
+          "straight_city": ("6ab146ad", 9.6, 19.4), "straight_residential": ("d08a71c4", 3, 12.6)}   # 아래 두 씬은 eval30
 w, g, head, hc, hm = 312, 10, 34, 156, 280
 for name in sys.argv[3:] or SCENES:
-    scene, t0, t1 = SCENES[name]; RUNS = ("3cam", "3b", "1b") if "blackout" in name else ("6cam", "3cam", "1cam"); ds = {r: load(root, r, scene) for r in RUNS}
+    scene, t0, t1 = SCENES[name]; RUNS = ("3cam", "3b", "1b") if "blackout" in name else ("6cam", "3cam", "1cam"); e30 = glob.glob(f"{root}/eval30_*/{scene}")
+    ds = {r: load_dir(next(p for p in e30 if f"_{r}_" in p)) if e30 else load(root, r, scene) for r in RUNS}
     W, H = 3 * w + 2 * g, head + hc + 6 + hm; path = f"{out}/{name}.gif"
     p = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-threads", "4", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", "10", "-i", "-", "-vf",
         "split[a][b];[a]palettegen=max_colors=128:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle", path], stdin=subprocess.PIPE)

@@ -17,9 +17,11 @@ def font(size, weight="Regular"):
     f.set_variation_by_axes([100, {"Regular": 400, "Medium": 520, "SemiBold": 620, "Bold": 720}[weight]])
     return f
 
+def load(root, run, scene, tag="01"): return load_dir(f"{root}/side4_{run}_{tag}/{scene}")
+
 @lru_cache(None)
-def load(root, run, scene, tag="01"):
-    d = json.load(open(f"{root}/side4_{run}_{tag}/{scene}/data.json")); d["dir"] = f"{root}/side4_{run}_{tag}/{scene}"
+def load_dir(path):
+    d = json.load(open(f"{path}/data.json")); d["dir"] = path
     d["ego"] = np.array([f["ego"] for f in d["frames"]]); g = np.array(d["gt"]); a, ab = g[:-1], np.diff(g, axis=0)
     L = np.r_[0, np.cumsum(np.hypot(*ab.T))]; d["off"] = d["done"] = None
     for f in d["frames"]:   # 기록 경로에서 4m 벗어난 때와 경로 끝에 닿은 때
