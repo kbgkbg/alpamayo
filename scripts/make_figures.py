@@ -155,9 +155,10 @@ def repeat_paths():
 def nav_paths():
     """길 안내문만 바꾼 주행을 기존 주행 위에 겹친다. 색 선: 경로 모양으로 만든 문장(3번), 검은 선: NVIDIA 공식 안내문(1번)."""
     P = [("ce161092", "Left turn", (46, -28), 118), ("a174faed", "Right turn", (56, 26), 84), ("0b54c8d4", "Stop, then right turn", (68, 14), 62), ("6250146a", "Lane change", (100, 0), 150)]
-    w, h, cap, g, x0, y0 = 392, 270, 32, 12, 160, 44; im, o = canvas(x0 + 4 * (w + g) - g + 20, y0 + 3 * (h + cap + g) + 40)
-    for r, run in enumerate(RUNS):
-        y = y0 + r * (h + cap + g); dot(o, 24, y + 18, COLOR[run], 7); o.text((38, y + 18), NAME[run], font=font(21, "SemiBold"), fill=INK, anchor="lm")
+    w, h, cap, g, x0, y0 = 392, 270, 32, 12, 160, 44; rows = ("6cam", "3cam", "3b", "1cam", "1b"); im, o = canvas(x0 + 4 * (w + g) - g + 20, y0 + len(rows) * (h + cap + g) + 40)
+    for r, run in enumerate(rows):
+        y = y0 + r * (h + cap + g); dot(o, 24, y + 18, COLOR[run], 7)
+        for k, part in enumerate(NAME[run].split(" + ")): o.text((38, y + 18 + k * 26), ("+ " if k else "") + part + (" frames" if k else ""), font=font(21, "SemiBold") if not k else font(17), fill=INK, anchor="lm")
         for i, (scene, title, (fwd, right), span) in enumerate(P):
             x = x0 + i * (w + g); old = [load(root, run, scene, t) for t in tags(root, run)]; n = load(root, run, scene, "nav"); e = n["ego"][0]; c, s = np.cos(e[2]), np.sin(e[2])
             if r == 0: o.text((x, y0 - 14), title, font=font(23, "SemiBold"), fill=INK, anchor="ls")
@@ -165,9 +166,10 @@ def nav_paths():
             im.paste(m, (x, y)); o.rectangle([x, y, x + w - 1, y + h - 1], outline=LINE); L = 20 * h / span; lane = scene == "6250146a"; ok = made_it(n)
             o.line([x + 12, y + h - 12, x + 12 + L, y + h - 12], fill=INK, width=3); o.text((x + 12 + L / 2, y + h - 18), "20 m", font=font(15), fill=INK, anchor="ms")
             txt = ("Changed lane" if lane else "Turned") if ok else ("Did not change lane" if lane else "Missed the turn")
-            o.text((x + 2, y + h + 16), f"Official text: {txt[0].lower() + txt[1:]}", font=font(18, "SemiBold"), fill=OK if ok else BAD, anchor="lm")
+            o.text((x + 2, y + h + 16), txt, font=font(18, "SemiBold"), fill=OK if ok else BAD, anchor="lm")
+            if n["hit"]: o.text((x + 2 + o.textlength(txt, font=font(18, "SemiBold")) + 14, y + h + 16), "Collided", font=font(18), fill=BAD, anchor="lm")
     y, x = im.height - 22, x0
-    for cols, txt, wd in [([(176, 183, 192)], "Recorded route", 9), ([COLOR[r] for r in RUNS], "Text made from the route shape (3 runs)", 4), ([INK], "Official NVIDIA navigation text (1 run)", 4)]:
+    for cols, txt, wd in [([(176, 183, 192)], "Recorded route", 9), ([COLOR[r] for r in RUNS], "Text made from the route shape (3 runs)", 4), ([INK], "Official NVIDIA navigation text (1 run, result under each map)", 4)]:
         for k, col in enumerate(cols): o.line([x + k * 40 / len(cols), y, x + (k + 1) * 40 / len(cols), y], fill=col, width=wd)
         o.text((x + 50, y), txt, font=font(19), fill=INK, anchor="lm"); x += 50 + o.textlength(txt, font=font(19)) + 34
     im.save(f"{out}/nav_paths.png")
