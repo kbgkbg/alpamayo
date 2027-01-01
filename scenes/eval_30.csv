@@ -1,0 +1,31 @@
+clip_id,uuid,category,labels
+68e53160-f9d1-4070-9434-bf50c55652d3,fe978366-4511-44a3-9959-9c43f07e2ce7,좌회전,left_turn stop driving_straight intersection straight_road highways traffic_high traffic_low
+bd97de34-6f59-455a-93c5-9f469f243b4a,72f9874b-b564-4023-a666-7d7f7d0ebb4b,좌회전,left_turn left_lane_change driving_straight intersection straight_road rural traffic_low
+e37aa159-7300-4529-a519-0308ddd61134,39baf44f-f1af-4b50-96d2-b7455fe3d6a1,좌회전,stop left_turn driving_straight intersection straight_road highways traffic_medium traffic_low
+eaf4352c-a194-4b09-a5a1-144c6a0d7dbc,befeae31-2a92-4791-ae6c-5f5831325931,좌회전,stop left_turn driving_straight intersection straight_road highways urban traffic_medium traffic_low
+edcf41a4-be66-4f5a-9ab1-d760962f4a5d,870bca16-189a-47a6-ba83-02a4c29871d9,좌회전,stop left_turn driving_straight intersection urban traffic_medium traffic_low
+3232fdb7-2b72-4e25-8726-4d9b28281e1e,7c62d679-9bfb-4492-bf6c-8c20be776ee2,우회전,right_turn driving_straight stop straight_road residential traffic_low
+8a143cb2-4805-452c-97a2-8461062def2d,5f6d562a-c697-4cbf-8208-0c98df7ac394,우회전,unspecified right_turn left_lane_change driving_straight intersection unspecified straight_road highways unspecified urban residential traffic_medium traffic_unspecified traffic_low vrus
+afa37955-fae8-4741-bb91-649ca9e3eb5d,8ab78bc8-af71-4347-af14-31b494abcd64,우회전,right_turn driving_straight intersection straight_road urban traffic_medium traffic_low
+e0f6ebe1-ce10-4a1b-ae88-102479303fd4,12d03a5e-68cc-465c-a761-b478493efee5,우회전,right_turn driving_straight intersection straight_road residential traffic_low
+eaba3f6a-3629-42a6-aa86-4bf8dd1f569b,5f1caa73-c527-49a1-806a-98b39717c2c5,우회전,right_turn driving_straight intersection straight_road residential traffic_low
+7750265d-c41f-42a3-8b49-ee128b71fa55,3286068e-5794-49a8-909a-fa7080f29e6e,차선 변경,left_lane_change driving_straight stop straight_road residential traffic_low
+9f8acd00-e8f5-467a-867d-b205f8d4d75d,26b1af3b-ac59-41fe-8d64-23b9848eb67d,차선 변경,left_lane_change stop driving_straight straight_road residential traffic_medium traffic_low
+a309e228-26e1-423e-a44c-cb00aa7378cb,47c0f824-c61c-4585-a090-09d3bd625b09,차선 변경,left_lane_change stop driving_straight straight_road residential traffic_medium traffic_low
+b0ca8b13-0362-45e7-a1d1-f40d22f3340c,cc0312d8-e832-4171-9dbe-6f188bc6bd20,차선 변경,left_lane_change right_lane_change driving_straight straight_road highways traffic_low
+e87c973b-6ac7-45a1-a58f-fd5d8ac749e5,3d841f83-670c-4058-979c-92c0d0eb6bc2,차선 변경,right_lane_change driving_straight straight_road urban traffic_low
+eeba2aa9-2cbe-4cb0-8da5-7d9d831a442e,3fc758ce-f207-43f1-8596-325d750487dc,차선 변경,right_lane_change driving_straight straight_road highways traffic_medium
+21829be5-61af-4627-8758-7170324a3236,ac5ab66c-7404-4345-90ef-0d64d0402970,정지,driving_straight stop straight_road urban traffic_low vrus
+2d10a08d-2f60-49fe-94e8-9d2797a289d2,58d18d6a-15ff-439c-a68e-080fc3583431,정지,stop driving_straight intersection straight_road unspecified residential traffic_low
+35e082a4-8543-4fce-ac06-006b2da0f144,5712dd72-24ef-4c65-bdc0-993e15543a1e,정지,stop driving_straight pedestrian_crossing straight_road urban traffic_low vrus
+4cb7f7ac-edf4-4857-b841-2d0f46eb43f7,4660b84b-cebc-4526-98c0-f21d13fbfa2b,정지,stop driving_straight intersection straight_road urban traffic_low
+6ee9ee78-cb61-4a1c-a45f-2d808f311c7f,eadad81e-7816-41e5-b168-80e97def5eed,정지,driving_straight stop straight_road intersection residential traffic_low
+b0fa4732-6057-4e68-bb92-1f346bb5143b,fa7f7ccb-47c1-4d25-b1ea-9d9bdbc878c9,정지,stop driving_straight straight_road urban traffic_low vrus
+cbb22323-0b4b-4364-8fc5-4a47357d4df8,369eb1bd-5d6a-4ae4-8a6f-12b6ba22cad9,정지,driving_straight stop straight_road highways traffic_high
+0caa8f1a-3c23-4520-98b2-28be9697fbf4,879d3341-c6a1-4bbf-af3e-1b2b3634e3af,직진,driving_straight straight_road residential traffic_medium
+1d68b79f-8459-456f-856d-316ec5572242,893ee1f8-d706-45d0-bd87-d05e6d6faabb,직진,driving_straight intersection straight_road residential traffic_medium
+601c88bb-a638-4b9a-9274-0020e5d92dd4,75bc62ed-df60-4bf0-8ffe-76e18c0b44da,직진,driving_straight straight_road intersection residential traffic_low traffic_medium
+6ab146ad-75c6-4cd2-b7ac-4a306dcb01f5,c26470b1-3937-43f4-9682-949f8b901b3d,직진,driving_straight straight_road urban traffic_medium
+8e62a884-5667-4cd0-961e-7220d88159ec,d7c3ef2c-6596-47ae-82f8-cc4dcbe9fd4a,직진,driving_straight straight_road intersection highways urban unspecified traffic_low
+b867a504-9dce-4666-9405-62aec7fcfb09,9531ff83-55f9-49ed-83fd-14ce338f88cb,직진,driving_straight straight_road highways traffic_medium
+d08a71c4-70e9-46aa-8d16-07e42a5560f5,041d23a4-0626-4234-8695-79c481aae5de,직진,driving_straight intersection straight_road unspecified residential traffic_low
