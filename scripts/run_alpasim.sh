@@ -22,11 +22,13 @@ export PATH="$HOME/.cargo/bin:$PATH"
 # GPU를 더 쓰려고 씬을 함께 달릴 때는 시뮬레이터를 통째로 2벌 띄운다(scripts/run_eval30_pair.sh).
 # 한 시뮬레이터에 여러 씬을 넣으면 렌더러가 "tensors on different devices" 오류로 주행을 실패시키고, CPU 전처리가 막혀 더 느렸다.
 # PROJECT: 컨테이너 묶음 이름. 2벌이 서로 다른 이름을 써야 한다.   PORT: 시작 포트.   CACHE: 렌더러가 메모리에 들고 있을 씬 수.
+# THREADS: 모델 쪽 전처리에 쓸 CPU 스레드 수. 정하지 않으면 코어를 전부 써서, 2벌일 때 서로 막아 75ms가 3초가 된다. 수를 줄여도 결과 픽셀은 같다.
 export COMPOSE_PROJECT_NAME="${PROJECT:-run}"
 ARGS=(
   deploy=local topology=1gpu
   "defines.nre_cache_size=${CACHE:-2}"
   "wizard.baseport=${PORT:-6000}"
+  ${THREADS:+"services.driver.environments=[OMP_NUM_THREADS=$THREADS]"}
   runtime.endpoints.renderer.n_concurrent_rollouts=1
   runtime.endpoints.driver.n_concurrent_rollouts=1
   runtime.endpoints.physics.n_concurrent_rollouts=1

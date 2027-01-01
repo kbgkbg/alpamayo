@@ -4,7 +4,7 @@
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # 다른 한 벌이 쓰는 만큼을 빼고도 자리가 있을 때만 시작한다.
-export CACHE=1 GPU_FREE_BELOW=19000
+export CACHE=1 GPU_FREE_BELOW=19000 THREADS=8
 PROJECT=eval_a PORT=6000 ORDER="0 1 2" scripts/run_eval30.sh "$1" > >(sed -u "s/^/[$1] /") & a=$!
 sleep 40
 PROJECT=eval_b PORT=6100 ORDER="1 2 0" scripts/run_eval30.sh "$2" > >(sed -u "s/^/[$2] /") & b=$!
