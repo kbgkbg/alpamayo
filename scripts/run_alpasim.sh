@@ -28,7 +28,7 @@ ARGS=(
   deploy=local topology=1gpu
   "defines.nre_cache_size=${CACHE:-2}"
   "wizard.baseport=${PORT:-6000}"
-  ${THREADS:+"services.driver.environments=[OMP_NUM_THREADS=$THREADS]"}
+  ${THREADS:+"services.driver.environments=[\"OMP_NUM_THREADS=$THREADS\"]"}
   runtime.endpoints.renderer.n_concurrent_rollouts=1
   runtime.endpoints.driver.n_concurrent_rollouts=1
   runtime.endpoints.physics.n_concurrent_rollouts=1
